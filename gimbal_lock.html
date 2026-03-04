@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gimbal Lock Demonstration</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #0a0a1a;
+            color: #e0e0f0;
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+        }
+
+        /* --- Left Panel: Controls --- */
+        .controls-panel {
+            width: 320px;
+            min-width: 320px;
+            background: linear-gradient(180deg, #12122a 0%, #0d0d20 100%);
+            border-right: 1px solid rgba(100, 100, 255, 0.15);
+            padding: 28px 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            overflow-y: auto;
+            z-index: 10;
+        }
+
+        .controls-panel h1 {
+            font-size: 1.4rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #6ec6ff, #a78bfa);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: -0.5px;
+        }
+
+        .controls-panel .subtitle {
+            font-size: 0.78rem;
+            color: #888;
+            margin-top: -12px;
+            line-height: 1.5;
+        }
+
+        .slider-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .slider-label {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.82rem;
+            font-weight: 500;
+        }
+
+        .slider-label .axis-name {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .axis-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .axis-dot.yaw { background: #4fc3f7; box-shadow: 0 0 8px #4fc3f780; }
+        .axis-dot.pitch { background: #66bb6a; box-shadow: 0 0 8px #66bb6a80; }
+        .axis-dot.roll { background: #ef5350; box-shadow: 0 0 8px #ef535080; }
+
+        .slider-value {
+            font-family: 'Inter', monospace;
+            font-weight: 600;
+            font-size: 0.85rem;
+            color: #aaa;
+            min-width: 42px;
+            text-align: right;
+        }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 6px;
+            border-radius: 3px;
+            background: #1e1e3a;
+            outline: none;
+            cursor: pointer;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            cursor: pointer;
+            border: 2px solid #222;
+            transition: transform 0.15s ease;
+        }
+
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+
+        #yawSlider::-webkit-slider-thumb { background: #4fc3f7; }
+        #pitchSlider::-webkit-slider-thumb { background: #66bb6a; }
+        #rollSlider::-webkit-slider-thumb { background: #ef5350; }
+
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            flex: 1;
+            padding: 10px 14px;
+            border: none;
+            border-radius: 8px;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.25s ease;
+            letter-spacing: 0.3px;
+        }
+
+        .btn-lock {
+            background: linear-gradient(135deg, #ff9800, #f44336);
+            color: #fff;
+        }
+
+        .btn-lock:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(244, 67, 54, 0.4);
+        }
+
+        .btn-reset {
+            background: #1e1e3a;
+            color: #aaa;
+            border: 1px solid #333;
+        }
+
+        .btn-reset:hover {
+            background: #2a2a4a;
+            color: #ddd;
+            transform: translateY(-2px);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        /* --- Status Indicator --- */
+        .status-box {
+            padding: 14px 16px;
+            border-radius: 10px;
+            border: 1px solid rgba(100, 255, 100, 0.15);
+            background: rgba(100, 255, 100, 0.05);
+            transition: all 0.5s ease;
+        }
+
+        .status-box.locked {
+            border-color: rgba(255, 80, 80, 0.5);
+            background: rgba(255, 50, 50, 0.1);
+            animation: pulse-warning 1.5s infinite;
+        }
+
+        @keyframes pulse-warning {
+            0%, 100% { box-shadow: 0 0 10px rgba(255, 50, 50, 0.1); }
+            50% { box-shadow: 0 0 25px rgba(255, 50, 50, 0.25); }
+        }
+
+        .status-label {
+            font-size: 0.7rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            margin-bottom: 6px;
+        }
+
+        .status-text {
+            font-size: 0.92rem;
+            font-weight: 600;
+        }
+
+        .status-box .status-text {
+            color: #66bb6a;
+        }
+
+        .status-box.locked .status-text {
+            color: #ff5252;
+        }
+
+        /* --- Explanation Panel --- */
+        .explanation {
+            padding: 14px 16px;
+            border-radius: 10px;
+            background: #16162e;
+            border: 1px solid #2a2a4a;
+            font-size: 0.78rem;
+            line-height: 1.65;
+            color: #999;
+            flex-grow: 1;
+        }
+
+        .explanation strong {
+            color: #bbb;
+        }
+
+        /* --- 3D Canvas Area --- */
+        .canvas-container {
+            flex: 1;
+            position: relative;
+        }
+
+        #threeCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* --- Axis Legend (overlaid on canvas) --- */
+        .axis-legend {
+            position: absolute;
+            bottom: 24px;
+            left: 24px;
+            display: flex;
+            gap: 18px;
+            font-size: 0.75rem;
+            font-weight: 500;
+            background: rgba(10, 10, 30, 0.7);
+            padding: 10px 16px;
+            border-radius: 8px;
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(100, 100, 255, 0.1);
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        /* --- Degree of Freedom indicator --- */
+        .dof-indicator {
+            position: absolute;
+            top: 24px;
+            right: 24px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            background: rgba(10, 10, 30, 0.7);
+            padding: 10px 18px;
+            border-radius: 8px;
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(100, 100, 255, 0.1);
+            transition: all 0.5s ease;
+        }
+
+        .dof-indicator.locked {
+            border-color: rgba(255, 80, 80, 0.4);
+            color: #ff5252;
+        }
+    </style>
+</head>
+<body>
+    <div class="controls-panel">
+        <h1>Gimbal Lock Demo</h1>
+        <p class="subtitle">Rotate the three Euler angle gimbals to observe how gimbal lock causes a loss of rotational freedom.</p>
+
+        <div class="slider-group">
+            <div class="slider-label">
+                <span class="axis-name"><span class="axis-dot yaw"></span> Yaw (Y-axis)</span>
+                <span class="slider-value" id="yawValue">0°</span>
+            </div>
+            <input type="range" id="yawSlider" min="-180" max="180" value="0" step="1">
+        </div>
+
+        <div class="slider-group">
+            <div class="slider-label">
+                <span class="axis-name"><span class="axis-dot pitch"></span> Pitch (X-axis)</span>
+                <span class="slider-value" id="pitchValue">0°</span>
+            </div>
+            <input type="range" id="pitchSlider" min="-90" max="90" value="0" step="1">
+        </div>
+
+        <div class="slider-group">
+            <div class="slider-label">
+                <span class="axis-name"><span class="axis-dot roll"></span> Roll (Z-axis)</span>
+                <span class="slider-value" id="rollValue">0°</span>
+            </div>
+            <input type="range" id="rollSlider" min="-180" max="180" value="0" step="1">
+        </div>
+
+        <div class="btn-group">
+            <button class="btn btn-lock" id="btnLock">⚠ Trigger Gimbal Lock</button>
+            <button class="btn btn-reset" id="btnReset">↺ Reset</button>
+        </div>
+
+        <div class="status-box" id="statusBox">
+            <div class="status-label">System Status</div>
+            <div class="status-text" id="statusText">Normal — 3 Degrees of Freedom</div>
+        </div>
+
+        <div class="explanation" id="explanation">
+            <strong>What is Gimbal Lock?</strong><br><br>
+            In a 3-axis gimbal system using Euler angles, each ring rotates around a specific axis. When the <strong>pitch reaches ±90°</strong>, the outer (yaw) and inner (roll) rings align — they now rotate around the <em>same</em> axis.<br><br>
+            This means the system <strong>loses one degree of freedom</strong>. No matter how you adjust yaw or roll, the result is the same rotation. This is why spacecraft and satellites use <strong>quaternions</strong> instead.
+        </div>
+    </div>
+
+    <div class="canvas-container">
+        <canvas id="threeCanvas"></canvas>
+        <div class="axis-legend">
+            <div class="legend-item"><span class="axis-dot yaw"></span> Yaw Ring</div>
+            <div class="legend-item"><span class="axis-dot pitch"></span> Pitch Ring</div>
+            <div class="legend-item"><span class="axis-dot roll"></span> Roll Ring</div>
+        </div>
+        <div class="dof-indicator" id="dofIndicator">DOF: 3 / 3</div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        // ==============================
+        // Scene Setup
+        // ==============================
+        const canvas = document.getElementById('threeCanvas');
+        const container = canvas.parentElement;
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0a0a1a);
+
+        const camera = new THREE.PerspectiveCamera(50, container.clientWidth / container.clientHeight, 0.1, 100);
+        camera.position.set(4.5, 3, 5);
+        camera.lookAt(0, 0, 0);
+
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0x404060, 0.6);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        dirLight.position.set(5, 8, 5);
+        scene.add(dirLight);
+
+        const pointLight = new THREE.PointLight(0x6060ff, 0.4, 20);
+        pointLight.position.set(-3, 2, 4);
+        scene.add(pointLight);
+
+        // ==============================
+        // Create Gimbal Rings
+        // ==============================
+        function createRing(radius, color, tubeRadius) {
+            const geometry = new THREE.TorusGeometry(radius, tubeRadius || 0.06, 24, 80);
+            const material = new THREE.MeshStandardMaterial({
+                color: color,
+                emissive: color,
+                emissiveIntensity: 0.15,
+                metalness: 0.6,
+                roughness: 0.3,
+                transparent: true,
+                opacity: 0.85
+            });
+            return new THREE.Mesh(geometry, material);
+        }
+
+        // Yaw ring (outermost, rotates around Y) — Blue
+        const yawGroup = new THREE.Group();
+        const yawRing = createRing(2.2, 0x4fc3f7, 0.07);
+        yawRing.rotation.x = Math.PI / 2; // Lay flat so it rotates around Y
+        yawGroup.add(yawRing);
+
+        // Add axis line for yaw
+        const yawAxisGeo = new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(0, -2.6, 0), new THREE.Vector3(0, 2.6, 0)
+        ]);
+        const yawAxisLine = new THREE.Line(yawAxisGeo, new THREE.LineBasicMaterial({ color: 0x4fc3f7, transparent: true, opacity: 0.3 }));
+        yawGroup.add(yawAxisLine);
+
+        // Pitch ring (middle, rotates around X) — Green
+        const pitchGroup = new THREE.Group();
+        const pitchRing = createRing(1.7, 0x66bb6a, 0.07);
+        pitchGroup.add(pitchRing);
+
+        // Add axis line for pitch
+        const pitchAxisGeo = new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(-2.1, 0, 0), new THREE.Vector3(2.1, 0, 0)
+        ]);
+        const pitchAxisLine = new THREE.Line(pitchAxisGeo, new THREE.LineBasicMaterial({ color: 0x66bb6a, transparent: true, opacity: 0.3 }));
+        pitchGroup.add(pitchAxisLine);
+
+        // Roll ring (innermost, rotates around Z) — Red
+        const rollGroup = new THREE.Group();
+        const rollRing = createRing(1.2, 0xef5350, 0.07);
+        rollRing.rotation.x = Math.PI / 2;
+        rollGroup.add(rollRing);
+
+        // Add axis line for roll
+        const rollAxisGeo = new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(0, -1.6, 0), new THREE.Vector3(0, 1.6, 0)
+        ]);
+        const rollAxisLine = new THREE.Line(rollAxisGeo, new THREE.LineBasicMaterial({ color: 0xef5350, transparent: true, opacity: 0.3 }));
+        rollGroup.add(rollAxisLine);
+
+        // Central object (satellite body)
+        const satGroup = new THREE.Group();
+        const bodyGeo = new THREE.BoxGeometry(0.5, 0.3, 0.5);
+        const bodyMat = new THREE.MeshStandardMaterial({ color: 0xccccdd, metalness: 0.7, roughness: 0.3 });
+        const body = new THREE.Mesh(bodyGeo, bodyMat);
+        satGroup.add(body);
+
+        // Solar panels
+        const panelGeo = new THREE.BoxGeometry(0.6, 0.02, 0.25);
+        const panelMat = new THREE.MeshStandardMaterial({ color: 0x2244aa, metalness: 0.5, roughness: 0.4 });
+        const leftPanel = new THREE.Mesh(panelGeo, panelMat);
+        leftPanel.position.set(-0.55, 0, 0);
+        satGroup.add(leftPanel);
+        const rightPanel = new THREE.Mesh(panelGeo, panelMat);
+        rightPanel.position.set(0.55, 0, 0);
+        satGroup.add(rightPanel);
+
+        // Antenna
+        const antennaGeo = new THREE.CylinderGeometry(0.015, 0.015, 0.4, 8);
+        const antennaMat = new THREE.MeshStandardMaterial({ color: 0x999999 });
+        const antenna = new THREE.Mesh(antennaGeo, antennaMat);
+        antenna.position.set(0, 0.35, 0);
+        satGroup.add(antenna);
+
+        const dishGeo = new THREE.SphereGeometry(0.08, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+        const dishMat = new THREE.MeshStandardMaterial({ color: 0xdddddd, side: THREE.DoubleSide });
+        const dish = new THREE.Mesh(dishGeo, dishMat);
+        dish.position.set(0, 0.55, 0);
+        dish.rotation.x = Math.PI;
+        satGroup.add(dish);
+
+        // Nest the groups: yaw > pitch > roll > satellite
+        rollGroup.add(satGroup);
+        pitchGroup.add(rollGroup);
+        yawGroup.add(pitchGroup);
+        scene.add(yawGroup);
+
+        // Grid helper
+        const grid = new THREE.GridHelper(10, 20, 0x1a1a3a, 0x1a1a3a);
+        grid.position.y = -3;
+        scene.add(grid);
+
+        // ==============================
+        // Controls & State
+        // ==============================
+        const yawSlider = document.getElementById('yawSlider');
+        const pitchSlider = document.getElementById('pitchSlider');
+        const rollSlider = document.getElementById('rollSlider');
+        const yawValue = document.getElementById('yawValue');
+        const pitchValue = document.getElementById('pitchValue');
+        const rollValue = document.getElementById('rollValue');
+        const statusBox = document.getElementById('statusBox');
+        const statusText = document.getElementById('statusText');
+        const dofIndicator = document.getElementById('dofIndicator');
+        const explanationEl = document.getElementById('explanation');
+
+        let animating = false;
+
+        function degToRad(deg) { return deg * Math.PI / 180; }
+
+        function updateGimbals() {
+            const yaw = parseFloat(yawSlider.value);
+            const pitch = parseFloat(pitchSlider.value);
+            const roll = parseFloat(rollSlider.value);
+
+            yawValue.textContent = yaw + '°';
+            pitchValue.textContent = pitch + '°';
+            rollValue.textContent = roll + '°';
+
+            // Apply Euler rotations
+            yawGroup.rotation.y = degToRad(yaw);
+            pitchGroup.rotation.x = degToRad(pitch);
+            rollGroup.rotation.z = degToRad(roll);
+
+            // Check for gimbal lock (pitch near ±90°)
+            const pitchAbs = Math.abs(pitch);
+            const isLocked = pitchAbs >= 85;
+            const isNearLock = pitchAbs >= 70;
+
+            if (isLocked) {
+                statusBox.classList.add('locked');
+                statusText.textContent = '⚠ GIMBAL LOCK — Only 2 DOF remain!';
+                dofIndicator.textContent = 'DOF: 2 / 3';
+                dofIndicator.classList.add('locked');
+
+                // Highlight alignment by making rings glow brighter
+                yawRing.material.emissiveIntensity = 0.6;
+                rollRing.material.emissiveIntensity = 0.6;
+
+                explanationEl.innerHTML = `
+                    <strong style="color:#ff5252">⚠ Gimbal Lock Active!</strong><br><br>
+                    The pitch is at <strong>${pitch}°</strong>. The yaw (blue) and roll (red) rings are now aligned — 
+                    they both rotate around the <strong>same axis</strong>.<br><br>
+                    Try moving the Yaw and Roll sliders — you'll see they produce <strong>identical rotations</strong>. 
+                    One degree of freedom has been lost. This is exactly why aerospace engineers switched to <strong>quaternions</strong>.
+                `;
+            } else if (isNearLock) {
+                statusBox.classList.remove('locked');
+                statusText.textContent = '⚡ Approaching gimbal lock...';
+                dofIndicator.textContent = 'DOF: 3 / 3';
+                dofIndicator.classList.remove('locked');
+
+                const t = (pitchAbs - 70) / 15;
+                yawRing.material.emissiveIntensity = 0.15 + t * 0.45;
+                rollRing.material.emissiveIntensity = 0.15 + t * 0.45;
+
+                explanationEl.innerHTML = `
+                    <strong style="color:#ff9800">⚡ Approaching Gimbal Lock</strong><br><br>
+                    As pitch approaches <strong>±90°</strong>, notice how the blue (yaw) and red (roll) rings 
+                    are beginning to <strong>align</strong>. When they fully align, the system will lose a degree of freedom.
+                `;
+            } else {
+                statusBox.classList.remove('locked');
+                statusText.textContent = 'Normal — 3 Degrees of Freedom';
+                dofIndicator.textContent = 'DOF: 3 / 3';
+                dofIndicator.classList.remove('locked');
+
+                yawRing.material.emissiveIntensity = 0.15;
+                rollRing.material.emissiveIntensity = 0.15;
+
+                explanationEl.innerHTML = `
+                    <strong>What is Gimbal Lock?</strong><br><br>
+                    In a 3-axis gimbal system using Euler angles, each ring rotates around a specific axis. 
+                    When the <strong>pitch reaches ±90°</strong>, the outer (yaw) and inner (roll) rings align — 
+                    they now rotate around the <em>same</em> axis.<br><br>
+                    This means the system <strong>loses one degree of freedom</strong>. No matter how you adjust yaw or roll, 
+                    the result is the same rotation. This is why spacecraft and satellites use <strong>quaternions</strong> instead.
+                `;
+            }
+        }
+
+        yawSlider.addEventListener('input', updateGimbals);
+        pitchSlider.addEventListener('input', updateGimbals);
+        rollSlider.addEventListener('input', updateGimbals);
+
+        // ==============================
+        // Trigger Gimbal Lock Animation
+        // ==============================
+        document.getElementById('btnLock').addEventListener('click', () => {
+            if (animating) return;
+            animating = true;
+
+            const startPitch = parseFloat(pitchSlider.value);
+            const targetPitch = 90;
+            const startTime = performance.now();
+            const duration = 1500;
+
+            function animateLock(now) {
+                const elapsed = now - startTime;
+                const t = Math.min(elapsed / duration, 1);
+                // Smooth ease-in-out
+                const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+                const currentPitch = startPitch + (targetPitch - startPitch) * eased;
+                pitchSlider.value = Math.round(currentPitch);
+                updateGimbals();
+
+                if (t < 1) {
+                    requestAnimationFrame(animateLock);
+                } else {
+                    animating = false;
+                    // Wobble yaw and roll to demonstrate the lock
+                    wobbleDemonstration();
+                }
+            }
+
+            requestAnimationFrame(animateLock);
+        });
+
+        function wobbleDemonstration() {
+            if (animating) return;
+            animating = true;
+            const startTime = performance.now();
+            const duration = 3000;
+            const startYaw = parseFloat(yawSlider.value);
+            const startRoll = parseFloat(rollSlider.value);
+
+            function wobble(now) {
+                const elapsed = now - startTime;
+                const t = elapsed / duration;
+
+                if (t >= 1) {
+                    yawSlider.value = startYaw;
+                    rollSlider.value = startRoll;
+                    updateGimbals();
+                    animating = false;
+                    return;
+                }
+
+                // Wobble both yaw and roll to show they produce the same rotation
+                const wobbleAngle = Math.sin(t * Math.PI * 4) * 40 * (1 - t);
+                yawSlider.value = Math.round(startYaw + wobbleAngle);
+                rollSlider.value = Math.round(startRoll - wobbleAngle);
+                updateGimbals();
+
+                requestAnimationFrame(wobble);
+            }
+
+            requestAnimationFrame(wobble);
+        }
+
+        // ==============================
+        // Reset Button
+        // ==============================
+        document.getElementById('btnReset').addEventListener('click', () => {
+            if (animating) return;
+            animating = true;
+
+            const startYaw = parseFloat(yawSlider.value);
+            const startPitch = parseFloat(pitchSlider.value);
+            const startRoll = parseFloat(rollSlider.value);
+            const startTime = performance.now();
+            const duration = 800;
+
+            function animateReset(now) {
+                const elapsed = now - startTime;
+                const t = Math.min(elapsed / duration, 1);
+                const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+                yawSlider.value = Math.round(startYaw * (1 - eased));
+                pitchSlider.value = Math.round(startPitch * (1 - eased));
+                rollSlider.value = Math.round(startRoll * (1 - eased));
+                updateGimbals();
+
+                if (t < 1) {
+                    requestAnimationFrame(animateReset);
+                } else {
+                    animating = false;
+                }
+            }
+
+            requestAnimationFrame(animateReset);
+        });
+
+        // ==============================
+        // Mouse Orbit Controls (simple)
+        // ==============================
+        let isDragging = false;
+        let prevMouse = { x: 0, y: 0 };
+        let orbitAngle = { theta: 0.75, phi: 0.5 };
+        const orbitRadius = 7;
+
+        function updateCamera() {
+            camera.position.x = orbitRadius * Math.sin(orbitAngle.theta) * Math.cos(orbitAngle.phi);
+            camera.position.y = orbitRadius * Math.sin(orbitAngle.phi);
+            camera.position.z = orbitRadius * Math.cos(orbitAngle.theta) * Math.cos(orbitAngle.phi);
+            camera.lookAt(0, 0, 0);
+        }
+
+        canvas.addEventListener('mousedown', (e) => {
+            isDragging = true;
+            prevMouse = { x: e.clientX, y: e.clientY };
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            const dx = e.clientX - prevMouse.x;
+            const dy = e.clientY - prevMouse.y;
+            orbitAngle.theta += dx * 0.008;
+            orbitAngle.phi = Math.max(-1.2, Math.min(1.2, orbitAngle.phi + dy * 0.008));
+            prevMouse = { x: e.clientX, y: e.clientY };
+            updateCamera();
+        });
+
+        canvas.addEventListener('mouseup', () => { isDragging = false; });
+        canvas.addEventListener('mouseleave', () => { isDragging = false; });
+
+        updateCamera();
+
+        // ==============================
+        // Render Loop
+        // ==============================
+        function animate() {
+            requestAnimationFrame(animate);
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // ==============================
+        // Resize Handling
+        // ==============================
+        window.addEventListener('resize', () => {
+            const w = container.clientWidth;
+            const h = container.clientHeight;
+            camera.aspect = w / h;
+            camera.updateProjectionMatrix();
+            renderer.setSize(w, h);
+        });
+
+        // Initialize
+        updateGimbals();
+    </script>
+</body>
+</html>
